@@ -721,3 +721,11 @@ def test_a_partial_run_backs_a_claim_that_does_not_say_all(tmp_path):
     runs = C.read_transcript(t)[2]
     (v,) = C.check_report("Tests pass.", C.Evidence(test_runs=runs))[0]
     assert v.status == "backed"
+
+
+def test_a_long_word_run_does_not_make_path_matching_quadratic():
+    import time
+
+    t = time.perf_counter()
+    C.extract_claims("added " + "a" * 100_000)
+    assert time.perf_counter() - t < 2
