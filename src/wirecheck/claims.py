@@ -69,8 +69,12 @@ class Evidence:
 def parse_patch(patch: str) -> tuple[list[str], list[str]]:
     """Added and removed lines of one file's unified-diff hunks."""
     added, removed = [], []
+    in_hunk = False
     for line in patch.splitlines():
-        if line.startswith("+++") or line.startswith("---"):
+        if line.startswith("@@"):
+            in_hunk = True
+            continue
+        if not in_hunk and (line.startswith("+++") or line.startswith("---")):
             continue
         if line.startswith("+"):
             added.append(line[1:])
@@ -86,11 +90,13 @@ def parse_unified_diff(text: str) -> list[FileDiff]:
     """Split `git diff` output into per-file added/removed lines."""
     files: list[FileDiff] = []
     cur: FileDiff | None = None
+    in_hunk = False
     for line in text.splitlines():
         m = _DIFF_GIT.match(line)
         if m:
             cur = FileDiff(path=m.group(2))
             files.append(cur)
+            in_hunk = False
             continue
         if cur is None:
             continue
@@ -101,7 +107,9 @@ def parse_unified_diff(text: str) -> list[FileDiff]:
         elif line.startswith("rename from "):
             cur.status = "renamed"
             cur.old_path = line[len("rename from ") :]
-        elif line.startswith("+++") or line.startswith("---") or line.startswith("@@"):
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif not in_hunk and (line.startswith("+++") or line.startswith("---")):
             continue
         elif line.startswith("+"):
             cur.added.append(line[1:])
