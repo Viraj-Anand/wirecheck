@@ -729,3 +729,11 @@ def test_a_long_word_run_does_not_make_path_matching_quadratic():
     t = time.perf_counter()
     C.extract_claims("added " + "a" * 100_000)
     assert time.perf_counter() - t < 2
+
+
+def test_hunk_lines_starting_with_marker_chars_are_kept():
+    patch = "@@ -1,2 +1,2 @@\n---x\n+++y\n"
+    assert C.parse_patch(patch) == (["++y"], ["--x"])
+    diff = "diff --git a/f b/f\n--- a/f\n+++ b/f\n" + patch
+    (f,) = C.parse_unified_diff(diff)
+    assert (f.added, f.removed) == (["++y"], ["--x"])
