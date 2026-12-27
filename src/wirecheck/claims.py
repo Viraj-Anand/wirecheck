@@ -411,6 +411,16 @@ _TESTS_FIRST = re.compile(
     r"(?:were\s+|have been\s+|are\s+)?(added|created|written|included)\b",
     re.IGNORECASE,
 )
+_UNTOUCHED_TESTS = re.compile(
+    r"\b(?:(?:did|do|does|have|has)(?:\s+not|n't)|never)\s+(?:touch|modify|change|edit|update)(?:ed)?\s+"
+    r"(?:any\s+|the\s+)?(?:tests?|test files|specs?)\b|\bno\s+(?:changes|edits)\s+(?:were\s+made\s+)?to\s+(?:the\s+)?tests?\b",
+    re.IGNORECASE,
+)
+_ONLY_FILE = re.compile(
+    r"\bonly\s+`?([\w./@-]+\.\w{1,5})`?\s+(?:was|were|has been|is)\s+(?:changed|modified|touched|edited|updated)\b",
+    re.IGNORECASE,
+)
+_NOT_OTHER = re.compile(r"(?:^|/)(?:[\w.-]*\.lock|package-lock\.json|poetry\.lock|uv\.lock)$|\.snap$|/__snapshots__/")
 _DOCS = re.compile(
     rf"\b({_ADD}|{_CHANGE})\b(?:\s+[\w'`.-]+){{0,4}}?\s+(?:the\s+)?(README|readme|CHANGELOG|changelog|docstrings?|"
     r"documentation|docs)\b",
@@ -543,6 +553,10 @@ def extract_claims(message: str, *, negation: bool = True, templates: bool = Tru
             add(Claim("compat", no, st))
         if _NO_DEPS.search(st) and not _NOT_NO_DEPS.search(st):
             add(Claim("no_deps", no, st))
+        if _UNTOUCHED_TESTS.search(st):
+            add(Claim("untouched", no, st, verb="tests"))
+        if m := _ONLY_FILE.search(st):
+            add(Claim("untouched", no, st, verb="only", target=m.group(1)))
         if negation and _NEGATION.search(_COMPAT.sub("", _first_clause(st))):
             continue
         if _TESTS_PASS.search(st):
@@ -724,6 +738,16 @@ _WHOLE_SUITE = re.compile(r"\b(?:all|every|full|entire|whole)\b", re.I)
 
 def verify(claim: Claim, ev: Evidence) -> Verdict:
     files = ev.files
+    if claim.kind == "untouched":
+        if claim.verb == "tests":
+            hit = [f.path for f in files if _TEST_PATH.search(f.path)]
+            what = "a test file was changed"
+        else:
+            hit = [f.path for f in files if not _path_matches(claim.target, f.path) and not _NOT_OTHER.search(f.path)]
+            what = f"other files were changed besides `{claim.target}`"
+        if hit:
+            return Verdict(claim, "contradicted", f"{what}: {', '.join(hit[:3])}")
+        return Verdict(claim, "unknown" if ev.truncated else "backed", "no such change found")
     if claim.kind == "tests":
         test_files = [f for f in files if _TEST_PATH.search(f.path) and (f.added or f.status == "added")]
         # Rust unit tests live in the source file, not under a test path (issue #112):
@@ -859,6 +883,7 @@ _LABEL = {
     "docs": "documentation was updated",
     "file": "a file was changed",
     "symbol": "a symbol was changed",
+    "untouched": "something was left untouched",
     "tests_pass": "tests pass",
     "compat": "nothing breaks",
     "no_deps": "no dependency was added",

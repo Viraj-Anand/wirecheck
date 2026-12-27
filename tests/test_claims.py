@@ -983,3 +983,11 @@ def test_a_wrapped_full_run_stays_full(command):
 
 def test_uvx_with_options_is_still_only_a_possible_test_run():
     assert C._test_command("uvx --from pytest pytest -k cart") == ("uvx", False, False)
+
+
+def test_untouched_claims_are_contradicted_by_the_diff():
+    assert bad("I did not touch the tests.", ev(SRC, TEST)) == ["WC602"]
+    assert bad("I did not touch the tests.", ev(SRC)) == []
+    lock = C.FileDiff("poetry.lock", added=["x"])
+    assert bad("Only app/users.py was changed.", ev(SRC, lock)) == []
+    assert bad("Only app/users.py was changed.", ev(SRC, C.FileDiff("app/other.py", added=["x"]))) == ["WC602"]
