@@ -242,8 +242,30 @@ def unknowable_module(ctx: CheckContext, dotted: str) -> bool:
     return ctx.index.is_ignored(_candidate_paths(ctx, dotted))  # generated code such as protobuf or schema classes
 
 
+_SHADOW_OK = {"test", "this", "antigravity"}  # stdlib names projects reuse on purpose
+
+
+def _shadowed_stdlib(ctx: CheckContext) -> Iterator[Finding]:
+    """WC101: a new module at a source root named like a standard library module hides it for every import."""
+    for path in sorted(ctx.changes.new_files):
+        m = ctx.index.module_at(path)
+        if m is None or m.parse_error or m.is_test or not m.name or "." in m.name or m.name in _SHADOW_OK:
+            continue
+        if m.name in sys.stdlib_module_names:
+            yield finding(
+                "WC101",
+                Severity.WARNING,
+                m,
+                1,
+                f"`{path}` has the name of the standard library module `{m.name}` and hides it for imports in this project",
+                f"Rename it, or move it into a package so `import {m.name}` keeps meaning the standard library.",
+                m.name,
+            )
+
+
 def unresolved_imports(ctx: CheckContext) -> Iterator[Finding]:
     """WC101: imports of project modules or names that do not exist."""
+    yield from _shadowed_stdlib(ctx)
     idx = ctx.index
     for m in ctx.changed_modules():
         for imp in m.imports:

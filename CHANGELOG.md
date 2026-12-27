@@ -30,6 +30,7 @@
 - WC402 leaves an old TODO alone that only moved, in the same file or to another one (#220).
 
 **Catches more**
+- WC101 warns about a new top-level module named like a standard library module, such as `random.py` (#322).
 - WC105 reports an assignment to a property that has no setter, such as `cart.vat = 0` (#320).
 - WC201 finds a wrong field name in `dataclasses.replace(...)` and in `_replace(...)` of a `NamedTuple` (#212).
 - WC203 finds a removed or renamed name that `__all__` of its module still lists (#226).

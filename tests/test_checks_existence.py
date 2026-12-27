@@ -52,6 +52,14 @@ def repo(tmp_path):
 
 
 # WC101 ------------------------------------------------------------------------------
+def test_wc101_new_module_hiding_a_stdlib_module(repo):
+    repo.write({"app/__init__.py": "", "app/json.py": "X = 1\n"})
+    repo.commit()
+    repo.write({"random.py": "X = 1\n", "app/logging.py": "X = 1\n", "this.py": "X = 1\n"})
+    (f,) = findings_for(repo.check(), "WC101")
+    assert f.path == "random.py" and "standard library module `random`" in f.message
+
+
 def test_wc101_import_of_missing_name(repo):
     repo.write({"app/api.py": "from app.users import fetch_user\n\nfetch_user(1)\n"})
     (f,) = findings_for(repo.check(), "WC101")
