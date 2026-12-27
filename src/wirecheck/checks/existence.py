@@ -536,6 +536,23 @@ def unknown_members(ctx: CheckContext) -> Iterator[Finding]:
                 continue  # supplied by a subclass or a sibling mixin
             reported.add((cls, acc.attr))
             yield _unknown_member_finding(ctx, m, acc.receiver, acc.attr, acc.line, cls)
+        for acc in m.special_uses:
+            cls = idx.resolve_type(m, acc.type_expr) if ctx.is_new_line(m, acc.line) else None
+            if cls is None or (cls, acc.attr) in reported or idx.class_has_member(cls, acc.attr) is not False:
+                continue
+            if idx.is_mixin(cls) or any(idx.class_has_member(d, acc.attr) for d in idx.descendants(cls)):
+                continue
+            reported.add((cls, acc.attr))
+            name = cls.rsplit(".", 1)[-1]
+            yield finding(
+                "WC105",
+                Severity.ERROR,
+                m,
+                acc.line,
+                f"`len({acc.receiver})` fails: `{name}` defines no `{acc.attr}`",
+                f"Add `{acc.attr}` to `{name}`, or do not call `len()` on it.",
+                f"{cls}.{acc.attr}",
+            )
         for acc in m.member_stores:
             if not ctx.is_new_line(m, acc.line):
                 continue

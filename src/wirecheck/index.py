@@ -56,7 +56,7 @@ _NON_SYMBOL_EXTS = {
     "js", "json", "lock", "log", "md", "pdf", "png", "py", "pyc", "rst", "sh", "sql", "svg",
     "tar", "toml", "ts", "txt", "wasm", "xml", "yaml", "yml", "zip",
 }  # fmt: skip
-_CACHE_SCHEMA = 36
+_CACHE_SCHEMA = 37
 _MODULE_DUNDERS = {
     "__file__",
     "__name__",
@@ -733,7 +733,7 @@ class ProjectIndex:
         _, info = entry
         if info.dynamic or "__new__" in info.methods:
             return None
-        if name in info.own_members() or (name.startswith("__") and name.endswith("__")):
+        if name in info.own_members() or (name.startswith("__") and name.endswith("__") and name != "__len__"):
             return True
         unknown = False
         for base in self.class_bases(fq):
@@ -974,6 +974,7 @@ def _module_from_dict(d: dict) -> Module:
     d["name_calls"] = _Deferred(d["name_calls"], _name_call)
     d["member_accesses"] = _Deferred(d["member_accesses"], _member_access)
     d["member_stores"] = _Deferred(d["member_stores"], _member_access)
+    d["special_uses"] = _Deferred(d["special_uses"], _member_access)
     d["markers"] = [Marker(**mk) for mk in d["markers"]]
     for key in _SET_FIELDS:
         d[key] = set(d[key])

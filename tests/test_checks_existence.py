@@ -718,3 +718,34 @@ def test_wc105_an_old_property_write_is_not_reported(repo):
     repo.write({"app/cart.py": f"{CART}\n\ndef reset(cart: Cart):\n    cart.vat = 0\n"}).commit()
     repo.write({"app/cart.py": f"{CART}\n\ndef reset(cart: Cart):\n    cart.vat = 0\n\n\nX = 1\n"})
     assert not findings_for(repo.check(), "WC105")
+
+
+_BOX = "class Box:\n    def run(self):\n        pass\n"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "def f(b: Box):\n    return len(b)\n",
+        "def f():\n    b = Box()\n    return len(b)\n",
+        "class Sub(Box):\n    pass\n\n\ndef f(s: Sub):\n    return len(s)\n",
+    ],
+)
+def test_wc105_len_on_a_class_without_len(repo, code):
+    repo.write({"app/box.py": f"{_BOX}\n\n{code}"})
+    (f,) = findings_for(repo.check(), "WC105")
+    assert "__len__" in f.message
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "class Box:\n    def __len__(self):\n        return 0\n\n\ndef f(b: Box):\n    return len(b)\n",
+        "class Base:\n    def __len__(self):\n        return 0\n\n\nclass Box(Base):\n    pass\n\n\ndef f(b: Box):\n    return len(b)\n",
+        f"{_BOX}\n\ndef f(b: Box):\n    len = lambda x: 1\n    return len(b)\n",
+        f"{_BOX}\n\ndef f(b: list):\n    return len(b)\n",
+    ],
+)
+def test_wc105_len_on_a_sized_class_is_silent(repo, code):
+    repo.write({"app/box.py": code})
+    assert not findings_for(repo.check(), "WC105")
