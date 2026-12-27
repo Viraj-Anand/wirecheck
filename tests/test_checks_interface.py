@@ -907,3 +907,13 @@ def test_wc201_correct_replace_calls_are_silent(repo, body):
     )
     repo.write(_append("app/api.py", classes + body))
     assert not findings_for(repo.check(), "WC201")
+
+
+def test_wc203_deleted_data_file_still_named_in_code(repo):
+    repo.write({
+        "data/rates.json": "{}\n",
+        "app/rates.py": 'def rates():\n    return open("data/rates.json").read()\n',
+    }).commit("rates")
+    repo.delete("data/rates.json")
+    (f,) = findings_for(repo.check(), "WC203")
+    assert f.path == "app/rates.py" and f.line == 2 and "data/rates.json" in f.message

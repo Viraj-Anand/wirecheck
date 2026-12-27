@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import chain
@@ -556,6 +557,7 @@ def _removed_from_module_but_in_all(ctx: CheckContext) -> Iterator[Finding]:
 def dangling_references(ctx: CheckContext) -> Iterator[Finding]:
     """WC203: removed or renamed symbols and modules that other code still uses."""
     yield from _removed_from_module_but_in_all(ctx)
+    yield from _deleted_data_files(ctx)
     idx = ctx.index
     gone: dict[str, dict[str, str]] = {}  # module name -> {removed name: new name or ""}
     for path in ctx.changes.changed_files:
@@ -576,6 +578,35 @@ def dangling_references(ctx: CheckContext) -> Iterator[Finding]:
         if m.parse_error:
             continue
         yield from _dangling_in_module(ctx, m, gone, moved)
+
+
+def _deleted_data_files(ctx: CheckContext) -> Iterator[Finding]:
+    """WC203: code that still names, by full repo path, a non-Python file the change deletes."""
+    idx = ctx.index
+    # `removed_paths` only tracks .py files; `touched` has every changed path.
+    gone = {p for p in ctx.changes.touched if not p.endswith(".py") and not (idx.root / p).exists()}
+    if not gone:
+        return
+    pattern = re.compile(r"""["'](%s)["']""" % "|".join(re.escape(p) for p in sorted(gone)))
+    for m in idx.every_module():
+        if m.parse_error or m.is_test:
+            continue  # a test may check that the file is missing
+        try:
+            lines = (idx.root / m.path).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for n, line in enumerate(lines, 1):
+            hit = None if line.lstrip().startswith("#") else pattern.search(line)
+            if hit and not ctx.is_new_line(m, n):
+                yield finding(
+                    "WC203",
+                    Severity.WARNING,
+                    m,
+                    n,
+                    f"names `{hit.group(1)}`, which this change deletes",
+                    "Update this path, or keep the file.",
+                    hit.group(1),
+                )
 
 
 @dataclass
