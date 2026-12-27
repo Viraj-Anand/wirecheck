@@ -604,14 +604,18 @@ def unknown_members(ctx: CheckContext) -> Iterator[Finding]:
             reported.add((cls, acc.attr))
             o_mod, info = idx.class_info(owner)  # type: ignore[misc]
             sym = o_mod.symbols.get(f"{info.name}.{acc.attr}")
+            where = f"({o_mod.path}:{sym.line if sym else info.line})"
+            frozen = acc.attr in info.frozen_fields
             yield finding(
                 "WC105",
                 Severity.ERROR,
                 m,
                 acc.line,
-                f"`{acc.receiver}.{acc.attr}` cannot be assigned: `{info.name}.{acc.attr}` "
-                f"({o_mod.path}:{sym.line if sym else info.line}) is a property with no setter",
-                f"Add `@{acc.attr}.setter` to `{info.name}`, or remove this assignment.",
+                f"`{acc.receiver}.{acc.attr}` cannot be assigned: `{info.name}.{acc.attr}` {where} "
+                + ("is a field of a frozen class" if frozen else "is a property with no setter"),
+                "Build a changed copy with `dataclasses.replace` (or `_replace` on a NamedTuple), or drop `frozen`."
+                if frozen
+                else f"Add `@{acc.attr}.setter` to `{info.name}`, or remove this assignment.",
                 f"{cls}.{acc.attr}",
             )
 
@@ -634,7 +638,9 @@ def _setterless_property_owner(ctx: CheckContext, cls: str, attr: str) -> str | 
         info = idx.class_info(fq)[1]  # type: ignore[index]
         if any(base.split("[")[0].endswith("Protocol") for base in info.bases):
             return None  # an implementation may use a plain attribute
-        if attr in info.methods or attr in info.class_attrs:
+        if attr in info.frozen_fields:
+            owner = owner or fq
+        elif attr in info.methods or attr in info.class_attrs:
             if attr not in info.read_only or attr in info.class_attrs:
                 return None
             owner = owner or fq

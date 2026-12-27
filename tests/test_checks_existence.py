@@ -659,6 +659,37 @@ def test_wc105_assigning_a_property_without_a_setter(repo, code):
     assert "@vat.setter" in f.hint
 
 
+@pytest.mark.parametrize(
+    "head",
+    [
+        "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Point:\n    x: int\n",
+        "from typing import NamedTuple\n\n\nclass Point(NamedTuple):\n    x: int\n",
+    ],
+)
+def test_wc105_assigning_a_field_of_a_frozen_class(repo, head):
+    repo.write({"app/pt.py": f"{head}\n\ndef move(p: Point):\n    p.x = 2\n"})
+    (f,) = findings_for(repo.check(), "WC105")
+    assert "`p.x` cannot be assigned" in f.message and "frozen" in f.message
+    assert "dataclasses.replace" in f.hint
+
+
+@pytest.mark.parametrize(
+    "head, body",
+    [
+        ("from dataclasses import dataclass\n\n\n@dataclass\nclass Point:\n    x: int\n", "p.x = 2"),
+        ("from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Point:\n    x: int\n", "p.y = 2"),
+        (
+            "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Point:\n    x: int\n"
+            "    def __post_init__(self):\n        object.__setattr__(self, 'x', 1)\n",
+            "object.__setattr__(p, 'x', 2)",
+        ),
+    ],
+)
+def test_wc105_frozen_near_misses_are_silent(repo, head, body):
+    repo.write({"app/pt.py": f"{head}\n\ndef move(p: Point):\n    {body}\n"})
+    assert not findings_for(repo.check(), "WC105")
+
+
 @pytest.mark.parametrize("accessor", ["getter", "deleter"])
 def test_wc105_a_getter_or_deleter_does_not_make_a_property_writable(repo, accessor):
     code = f"{CART}\n    @vat.{accessor}\n    def vat(self):\n        return 3\n\n\ndef reset(cart: Cart):\n    cart.vat = 0\n"

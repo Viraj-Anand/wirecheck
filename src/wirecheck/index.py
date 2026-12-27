@@ -967,6 +967,7 @@ def _module_from_dict(d: dict) -> Module:
                 "class_attrs": set(v["class_attrs"]),
                 "instance_attrs": set(v["instance_attrs"]),
                 "read_only": set(v["read_only"]),
+                "frozen_fields": set(v["frozen_fields"]),
             }
         )
         for k, v in d["classes"].items()

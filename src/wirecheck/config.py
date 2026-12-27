@@ -156,7 +156,7 @@ RULE_DOCS = {
     "Example: calling `slugify(title)` without importing it.",
     "WC105": "A method or attribute is used on an object whose project class does not have it. "
     "Example: `self.repo.find_by_email(e)` when UserRepository only has `get_by_email`. "
-    "Also an assignment to a property that has no setter.",
+    "Also an assignment to a property that has no setter, or to a field of a frozen class.",
     "WC201": "A project function, method or class is called with arguments it does not accept: an unknown "
     "keyword, too many positional arguments, or a missing required argument. "
     "Example: `create_user(email, role='admin')` when the signature is `create_user(email, name=None)`.",

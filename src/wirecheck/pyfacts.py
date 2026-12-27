@@ -863,6 +863,14 @@ def class_info(node: ast.ClassDef) -> ClassInfo:
     if "__getattr__" in info.methods or "__getattribute__" in info.methods:
         info.dynamic = True
     info.attr_types = attribute_types(declared, candidates)
+    frozen = any(d in ("frozen", "attr.frozen", "attrs.frozen") for d in info.decorators) or any(
+        isinstance(d, ast.Call)
+        and dotted(d.func) in DATACLASS_DECORATORS
+        and _flag(d, DATACLASS_DECORATORS, "frozen", False)
+        for d in node.decorator_list
+    )
+    if frozen or any(b in ("NamedTuple", "typing.NamedTuple") for b in info.bases):
+        info.frozen_fields = set(info.fields)
     return info
 
 
