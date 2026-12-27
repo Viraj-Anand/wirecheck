@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import chain
@@ -570,12 +571,43 @@ def dangling_references(ctx: CheckContext) -> Iterator[Finding]:
         if removed:
             gone[m.name] = removed
     moved = _moved_modules(ctx)
+    yield from _dangling_in_config(ctx)
     if not gone and not moved:
         return
     for m in idx.every_module():
         if m.parse_error:
             continue
         yield from _dangling_in_module(ctx, m, gone, moved)
+
+
+def _dangling_in_config(ctx: CheckContext) -> Iterator[Finding]:
+    """WC203: a Dockerfile, workflow or other config file that still starts a file the change deletes."""
+    idx = ctx.index
+    renamed = set(ctx.changes.renamed_from.values())
+    dead: dict[str, str] = {}  # deleted .py path -> its module name, or ""
+    for old in ctx.changes.removed_paths() - renamed:
+        base = ctx.base_modules.get(old)
+        if old.endswith(".py") and old not in idx.by_path:
+            dead[old] = base.name if base is not None and base.importable else ""
+    for rel in idx.text_files if dead else ():
+        try:
+            lines = (idx.root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for old, name in dead.items():
+            names = "|".join(re.escape(x) for x in (old, name) if x)
+            pattern = re.compile(rf"(?<![\w./-])(?:{names})(?![\w/-])")
+            for n, line in enumerate(lines, 1):
+                if pattern.search(line.split("#", 1)[0]):
+                    yield finding(
+                        "WC203",
+                        Severity.ERROR,
+                        rel,
+                        n,
+                        f"starts `{old}`, which this change deletes",
+                        "Update this command, or keep the file.",
+                        name or old,
+                    )
 
 
 @dataclass

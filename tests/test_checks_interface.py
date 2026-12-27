@@ -907,3 +907,23 @@ def test_wc201_correct_replace_calls_are_silent(repo, body):
     )
     repo.write(_append("app/api.py", classes + body))
     assert not findings_for(repo.check(), "WC201")
+
+
+def test_wc203_deleted_module_still_started_by_config(repo):
+    repo.write({
+        "app/worker.py": "VALUE = 1\n",
+        "Dockerfile": '# python -m app.worker\nFROM python\nCMD ["python", "-m", "app.worker"]\n',
+    }).commit("worker")
+    repo.delete("app/worker.py")
+    (f,) = findings_for(repo.check(), "WC203")
+    assert f.path == "Dockerfile" and f.line == 3 and "app/worker.py" in f.message
+
+
+def test_wc203_deleted_script_still_run_by_workflow(repo):
+    repo.write({
+        "scripts/release.py": "print(1)\n",
+        ".github/workflows/release.yml": "jobs:\n  r:\n    steps:\n      - run: python scripts/release.py\n",
+    }).commit("release")
+    repo.delete("scripts/release.py")
+    (f,) = findings_for(repo.check(), "WC203")
+    assert f.path == ".github/workflows/release.yml" and f.line == 4
