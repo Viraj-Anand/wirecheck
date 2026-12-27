@@ -188,6 +188,9 @@ def give_up_markers(ctx: CheckContext) -> Iterator[Finding]:
             sev = Severity.INFO if tag_only and not in_stub else Severity.WARNING
             excerpt = line_markers[0].excerpt
             quoted = f'"{excerpt}"' if excerpt else ", ".join(f"'{x}'" for x in labels)
+            if labels == ["debugger call"]:
+                yield finding("WC402", sev, m, line, "debugger call left in the code", "Remove it: a server that reaches it stops and waits.")
+                continue
             yield finding(
                 "WC402",
                 sev,

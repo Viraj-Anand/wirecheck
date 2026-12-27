@@ -266,6 +266,38 @@ def test_wc402_give_up_phrases(repo):
     assert len(found) == 2 and all(f.severity.value == "warning" for f in found)
 
 
+def test_wc402_debugger_calls_are_reported(repo):
+    repo.write(
+        _pay(
+            """
+            def refund(order):
+                breakpoint()
+                import pdb; pdb.set_trace()
+                import ipdb
+                ipdb.set_trace()
+                return order
+            """
+        )
+    )
+    assert len(findings_for(repo.check(), "WC402")) == 3
+
+
+def test_wc402_debugger_under_debug_flag_is_silent(repo):
+    repo.write(
+        _pay(
+            """
+            DEBUG = False
+
+            def refund(order):
+                if DEBUG:
+                    breakpoint()
+                return order
+            """
+        )
+    )
+    assert not findings_for(repo.check(), "WC402")
+
+
 def test_wc402_bare_todo_is_info_and_old_markers_are_ignored(repo):
     repo.write({"app/pay.py": "# TODO: old note\n" + dedent(BASE["app/pay.py"])}).commit("note")
     repo.write({"app/pay.py": "# TODO: old note\n" + dedent(BASE["app/pay.py"]) + "\n# TODO: add currency\n"})

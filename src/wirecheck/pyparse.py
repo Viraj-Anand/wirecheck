@@ -216,6 +216,9 @@ def _scan_comments(
     return suppressions, markers, file_suppressions
 
 
+_DEBUGGER_CALLS = {"breakpoint", "pdb.set_trace", "ipdb.set_trace", "pudb.set_trace"}
+
+
 class _Scope:
     """One Python namespace: which names a load in it can see."""
 
@@ -255,6 +258,7 @@ class _Collector(ast.NodeVisitor):
         # same scope, or inside `try: ... except AttributeError`. Their receiver is unknown.
         self.guards: list[set[tuple[str, str]]] = []
         self.attr_error_depth = 0
+        self.debug_depth = 0  # inside `if DEBUG:` and friends
         self.call_error_depth = 0  # inside `with pytest.raises(TypeError)` and friends
         self.own_name = ""  # the module-level function whose body is being read
         self.module_scope = self.scope = _Scope("module")
@@ -687,13 +691,16 @@ class _Collector(ast.NodeVisitor):
         )
         if is_main and not self.func_depth:
             self.mod.is_entry = True
+        is_debug = "debug" in ast.unparse(test).lower()  # `if DEBUG:` guards a deliberate debugger call
         self.visit(test)
+        self.debug_depth += is_debug
         if is_tc:
             self.type_checking_depth += 1
         for stmt in node.body:
             self.visit(stmt)
         if is_tc:
             self.type_checking_depth -= 1
+        self.debug_depth -= is_debug
         for stmt in node.orelse:
             self.visit(stmt)
 
@@ -822,6 +829,8 @@ class _Collector(ast.NodeVisitor):
                     arg_type = self._receiver_type(first)
             self.mod.name_calls.append(NameCall(callee, site, arg_type))
         fname = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+        if not self.debug_depth and (pyfacts.dotted(func) in _DEBUGGER_CALLS):
+            self.mod.markers.append(Marker(node.lineno, "give-up", "debugger call", "debugger call left in the code"))
         if fname == "print" and isinstance(func, ast.Name) and _is_log_print(node):
             self.mod.print_calls.append(node.lineno)
         if fname in _DYNAMIC_IMPORT_CALLS:
