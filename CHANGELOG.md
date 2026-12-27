@@ -31,6 +31,7 @@
 
 **Catches more**
 - WC105 reports an assignment to a property that has no setter, such as `cart.vat = 0` (#320).
+- WC105 reports `with Box():` when a project class defines no `__enter__` (`__aenter__` for `async with`) (#316).
 - WC201 finds a wrong field name in `dataclasses.replace(...)` and in `_replace(...)` of a `NamedTuple` (#212).
 - WC203 finds a removed or renamed name that `__all__` of its module still lists (#226).
 - WC403 finds a test, or a test file, whose new name pytest does not collect (#221).

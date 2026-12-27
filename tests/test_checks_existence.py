@@ -718,3 +718,36 @@ def test_wc105_an_old_property_write_is_not_reported(repo):
     repo.write({"app/cart.py": f"{CART}\n\ndef reset(cart: Cart):\n    cart.vat = 0\n"}).commit()
     repo.write({"app/cart.py": f"{CART}\n\ndef reset(cart: Cart):\n    cart.vat = 0\n\n\nX = 1\n"})
     assert not findings_for(repo.check(), "WC105")
+
+
+_BOX = "class Box:\n    def run(self):\n        pass\n"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "def f():\n    with Box() as b:\n        pass\n",
+        "def f(b: Box):\n    with b:\n        pass\n",
+        "async def f():\n    async with Box():\n        pass\n",
+        "class Sub(Box):\n    pass\n\n\ndef f():\n    with Sub():\n        pass\n",
+    ],
+)
+def test_wc105_with_on_a_class_without_enter(repo, code):
+    repo.write({"app/box.py": f"{_BOX}\n\n{code}"})
+    (f,) = findings_for(repo.check(), "WC105")
+    assert "cannot be used in `with`" in f.message
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "class Box:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        pass\n\n\ndef f():\n    with Box():\n        pass\n",
+        "class Base:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        pass\n\n\nclass Box(Base):\n    pass\n\n\ndef f():\n    with Box():\n        pass\n",
+        "class Box:\n    async def __aenter__(self):\n        return self\n    async def __aexit__(self, *a):\n        pass\n\n\nasync def f():\n    async with Box():\n        pass\n",
+        f"{_BOX}\n\ndef f():\n    with open('x'):\n        pass\n",
+        f"{_BOX}\n\ndef f():\n    with pytest.raises(TypeError):\n        with Box():\n            pass\n",
+    ],
+)
+def test_wc105_with_on_a_context_manager_is_silent(repo, code):
+    repo.write({"app/box.py": f"import pytest\n{code}"})
+    assert not findings_for(repo.check(), "WC105")

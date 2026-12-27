@@ -262,6 +262,7 @@ class Module:
     name_calls: list[NameCall] = field(default_factory=list)
     member_accesses: list[MemberAccess] = field(default_factory=list)
     member_stores: list[MemberAccess] = field(default_factory=list)  # `receiver.attr = ...`, `+=` included
+    context_uses: list[MemberAccess] = field(default_factory=list)  # `with X():` -> attr is the needed `__enter__`
     markers: list[Marker] = field(default_factory=list)
     foreign_attr_stores: set[str] = field(default_factory=set)  # `obj.x = ...` where obj is not self/cls
 

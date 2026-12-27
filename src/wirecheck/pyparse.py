@@ -682,6 +682,14 @@ class _Collector(ast.NodeVisitor):
         probes_name = pyfacts.expects_name_error(node)
         for item in node.items:
             self.visit(item)
+            expr = item.context_expr
+            if isinstance(expr, ast.Call):
+                typ = _dotted(expr.func)
+            else:
+                typ = self._receiver_type(expr)
+            if typ and not self.attr_error_depth and not self.call_error_depth:
+                enter = "__aenter__" if isinstance(node, ast.AsyncWith) else "__enter__"
+                self.mod.context_uses.append(MemberAccess(_dotted(expr) or "?", typ, enter, node.lineno))
         self.attr_error_depth += probes
         self.call_error_depth += expects
         self.store_error_depth += expects_store
