@@ -907,3 +907,12 @@ def test_wc201_correct_replace_calls_are_silent(repo, body):
     )
     repo.write(_append("app/api.py", classes + body))
     assert not findings_for(repo.check(), "WC201")
+
+
+def test_wc203_docs_code_block_import_is_info(repo):
+    doc = "# Use\n\n```python\nfrom app.users import create_user\n```\n\n```python\nfrom app.users import (\n```\n"
+    repo.write({"README.md": doc}).commit("docs")
+    changed = dedent(BASE["app/users.py"]).replace("def create_user(", "def make_user(")
+    repo.write({"app/users.py": changed})
+    (f,) = [f for f in findings_for(repo.check(), "WC203") if f.path == "README.md"]
+    assert f.line == 4 and f.severity.value == "info" and "make_user" in f.message

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import chain
@@ -576,6 +578,58 @@ def dangling_references(ctx: CheckContext) -> Iterator[Finding]:
         if m.parse_error:
             continue
         yield from _dangling_in_module(ctx, m, gone, moved)
+    yield from _dangling_in_docs(ctx, gone, moved)
+
+
+_FENCE = re.compile(r"^[ \t]*```(?:python|py)[^\n]*\n(.*?)^[ \t]*```", re.S | re.M | re.I)
+
+
+def _dangling_in_docs(
+    ctx: CheckContext, gone: dict[str, dict[str, str]], moved: dict[str, MovedModule]
+) -> Iterator[Finding]:
+    """Imports in README/docs Python blocks of names this change removes. Info only: guides show old names on purpose."""
+    root = ctx.index.root
+    docs = [root / "README.md", *sorted((root / "docs").glob("**/*.md"))]
+    for doc in docs:
+        try:
+            text = doc.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = doc.relative_to(root).as_posix()
+        for block in _FENCE.finditer(text):
+            try:
+                tree = ast.parse(block[1])
+            except SyntaxError:
+                continue  # not runnable Python (shell session, pseudo-code)
+            first = text.count("\n", 0, block.start(1)) + 1
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+                    continue
+                line = first + node.lineno - 1
+                for alias in node.names:
+                    new = gone.get(node.module, {}).get(alias.name)
+                    if new is not None:
+                        what = f"renamed to `{new}`" if new else "removes"
+                        yield finding(
+                            "WC203",
+                            Severity.INFO,
+                            rel,
+                            line,
+                            f"example imports `{node.module}.{alias.name}`, which this change {what}",
+                            "Update the example, or ignore this if it shows the old name on purpose.",
+                            f"{node.module}.{alias.name}",
+                        )
+                for dead in moved:
+                    if node.module == dead or node.module.startswith(dead + "."):
+                        yield finding(
+                            "WC203",
+                            Severity.INFO,
+                            rel,
+                            line,
+                            f"example imports `{dead}`, which this change moves or deletes",
+                            "Update the example, or ignore this if it shows the old name on purpose.",
+                            dead,
+                        )
 
 
 @dataclass
