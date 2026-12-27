@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
 
 from ..index import ProjectIndex, Ref, _signature_trusted
@@ -185,9 +185,9 @@ def _display_spec(target: Target) -> ParamSpec:
     return bound_spec(target.spec, target.skip_first)
 
 
-def _changed_signatures(ctx: CheckContext) -> dict[str, tuple[ParamSpec, Symbol]]:
-    """fq of every callable whose parameters changed -> (old spec, new symbol)."""
-    out: dict[str, tuple[ParamSpec, Symbol]] = {}
+def _changed_signatures(ctx: CheckContext) -> dict[str, tuple[ParamSpec, Symbol, bool]]:
+    """fq of every callable whose parameters changed -> (old spec, new symbol, was a classmethod)."""
+    out: dict[str, tuple[ParamSpec, Symbol, bool]] = {}
     for m in ctx.changed_modules():
         base = ctx.base_modules.get(m.path)
         if base is None:
@@ -196,7 +196,7 @@ def _changed_signatures(ctx: CheckContext) -> dict[str, tuple[ParamSpec, Symbol]
             old = base.symbols.get(qual)
             if old is None or old.params is None or sym.params is None or old.params == sym.params:
                 continue
-            out[f"{m.name}.{qual}"] = (old.params, sym)
+            out[f"{m.name}.{qual}"] = (old.params, sym, "classmethod" in old.decorators)
     return out
 
 
@@ -487,8 +487,9 @@ def broken_callers(ctx: CheckContext) -> Iterator[Finding]:
         for call, target in _call_targets_filtered(ctx, m, wanted):
             if target.fq not in changed or ctx.is_new_line(m, call.line):
                 continue
-            old_spec, new_sym = changed[target.fq]
-            if bind_problem(target, call, old_spec) is not None:
+            old_spec, new_sym, was_classmethod = changed[target.fq]
+            old_target = replace(target, skip_first=True) if was_classmethod else target
+            if bind_problem(old_target, call, old_spec) is not None:
                 continue
             new_problem = bind_problem(target, call)
             if new_problem is None:

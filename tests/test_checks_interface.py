@@ -907,3 +907,12 @@ def test_wc201_correct_replace_calls_are_silent(repo, body):
     )
     repo.write(_append("app/api.py", classes + body))
     assert not findings_for(repo.check(), "WC201")
+
+
+def test_wc202_classmethod_becomes_instance_method(tmp_path):
+    before = "class Cart:\n    @classmethod\n    def create(cls, n):\n        return cls()\n"
+    repo = Repo(tmp_path).write({"models.py": before, "use.py": "from models import Cart\nCart.create(2)\n"}).commit()
+    repo.write({"models.py": "class Cart:\n    def create(self, n):\n        return self\n"})
+    assert [f.path for f in findings_for(repo.check(), "WC202")] == ["use.py"]
+    repo.write({"use.py": "from models import Cart\nCart().create(2)\n"})
+    assert not findings_for(repo.check(), "WC202")
