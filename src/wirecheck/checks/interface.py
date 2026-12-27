@@ -114,7 +114,23 @@ def _call_targets(ctx: CheckContext, m: Module) -> Iterator[tuple[CallSite, Targ
 
 def bad_calls(ctx: CheckContext) -> Iterator[Finding]:
     """WC201: new calls to project callables with arguments they do not accept."""
+    idx = ctx.index
     for m in ctx.changed_modules():
+        for nc in m.name_calls:
+            ref = idx.resolve_dotted(m, nc.callee)
+            target_mod = idx.modules.get(ref.fq) if ref is not None and ref.kind == "module" else None
+            # A module can replace itself through `sys.modules` with something callable.
+            if target_mod is None or "modules" in target_mod.referenced_names or not ctx.is_new_line(m, nc.call.line):
+                continue
+            yield finding(
+                "WC201",
+                Severity.ERROR,
+                m,
+                nc.call.line,
+                f"`{nc.callee}(...)` calls the module `{ref.fq}`, which is not callable",  # type: ignore[union-attr]
+                f"Call something inside it, e.g. `{nc.callee}.{nc.callee.rsplit('.', 1)[-1]}(...)`, or import that name directly.",
+                ref.fq,  # type: ignore[union-attr]
+            )
         for call, target in _call_targets(ctx, m):
             if not ctx.is_new_line(m, call.line):
                 continue

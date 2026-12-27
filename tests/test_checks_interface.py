@@ -85,6 +85,18 @@ def test_wc201_bad_calls(repo, call, problem):
     assert "Signature:" in found[0].hint and "app/users.py" in found[0].hint
 
 
+def test_wc201_calling_a_module(repo):
+    repo.write(_append("app/api.py", "from app import users\n\n\ndef new():\n    return users('a')\n"))
+    (f,) = findings_for(repo.check(), "WC201")
+    assert "`users(...)`" in f.message and "not callable" in f.message
+
+
+def test_wc201_module_that_replaces_itself_is_silent(repo):
+    repo.write({"app/loud.py": "import sys\n\n\nsys.modules[__name__] = print\n"})
+    repo.write(_append("app/api.py", "from app import loud\n\n\ndef new():\n    return loud('a')\n"))
+    assert not findings_for(repo.check(), "WC201")
+
+
 def test_wc201_method_call_on_typed_receiver(repo):
     repo.write(_append("app/api.py", "def again(repo: Repo):\n    return repo.get('k', 1, 2)\n"))
     (f,) = findings_for(repo.check(), "WC201")
